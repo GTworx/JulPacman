@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="description" content="Jul-Pac-Man — Swedish Christmas-themed neon arcade Pac-Man game" />
+  <meta name="theme-color" content="#070B19" />
+  <title>Jul-Pac-Man 🎄 Swedish Christmas Arcade</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="arcade-shell">
+    <!-- Top HUD -->
+    <header class="hud-bar" aria-label="Game status">
+      <div class="hud-brand">
+        <span class="brand-title">JUL-PAC-MAN</span>
+        <span class="brand-sub">SVENSK JULARKAD</span>
+      </div>
+
+      <div class="hud-stats">
+        <div class="stat-box">
+          <span class="stat-label">POÄNG</span>
+          <span class="stat-value" id="scoreValue">0</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">REKORD</span>
+          <span class="stat-value stat-gold" id="highScoreValue">0</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">NIVÅ</span>
+          <span class="stat-value stat-cyan" id="levelValue">1</span>
+        </div>
+        <div class="stat-box stat-lives">
+          <span class="stat-label">LIV</span>
+          <canvas id="livesCanvas" width="96" height="26" aria-label="Remaining lives"></canvas>
+        </div>
+      </div>
+
+      <div class="hud-actions">
+        <button id="pauseBtn" class="icon-btn" type="button" title="Pausa (P / Space)" aria-label="Pause game">
+          <span id="pauseIcon">⏸</span>
+        </button>
+        <button id="muteBtn" class="icon-btn" type="button" title="Ljud på/av (M)" aria-label="Toggle sound">
+          <span id="muteIcon">🔊</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Compact Treat-Points Legend -->
+    <section class="legend-bar" aria-label="Collectibles legend">
+      <div class="legend-item">
+        <canvas class="legend-icon" data-icon="pepparkaka" width="22" height="22"></canvas>
+        <span>Pepparkaka <strong>10</strong></span>
+      </div>
+      <div class="legend-item">
+        <canvas class="legend-icon" data-icon="kanelbulle" width="22" height="22"></canvas>
+        <span>Kanelbulle <strong>50</strong></span>
+      </div>
+      <div class="legend-item">
+        <canvas class="legend-icon" data-icon="lussebulle" width="22" height="22"></canvas>
+        <span>Lussebulle <strong>100</strong></span>
+      </div>
+      <div class="legend-item">
+        <canvas class="legend-icon" data-icon="polkagris" width="22" height="22"></canvas>
+        <span>Polkagris <strong>300</strong></span>
+      </div>
+      <div class="legend-item legend-lucia">
+        <span class="lucia-dot"></span>
+        <span>Lucia-kombo <strong>200–1600</strong></span>
+      </div>
+    </section>
+
+    <!-- Main Game Stage -->
+    <main class="stage-wrap">
+      <div class="canvas-frame" id="canvasFrame">
+        <canvas id="gameCanvas" aria-label="Jul-Pac-Man game board"></canvas>
+
+        <!-- Lucia Mode Status Pill -->
+        <div id="luciaBanner" class="lucia-pill hidden" aria-live="polite">
+          ✨ LUCIA LIGHT MODE <span id="luciaTimer">8.0s</span>
+        </div>
+
+        <!-- Level-Up Banner -->
+        <div id="levelBanner" class="level-banner hidden" aria-live="assertive">
+          <div class="level-banner-inner">
+            <span class="level-banner-tag">GOD JUL!</span>
+            <h2 id="levelBannerTitle">NIVÅ 2</h2>
+            <p id="levelBannerSub">Snabbare spöken &amp; nya godsaker!</p>
+          </div>
+        </div>
+
+        <!-- Start Screen Overlay -->
+        <div id="startOverlay" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="startTitle">
+          <div class="modal-card">
+            <div class="modal-lights" aria-hidden="true">
+              <span class="bulb b-red"></span>
+              <span class="bulb b-green"></span>
+              <span class="bulb b-cyan"></span>
+              <span class="bulb b-gold"></span>
+              <span class="bulb b-red"></span>
+              <span class="bulb b-green"></span>
+            </div>
+            <h1 id="startTitle" class="modal-title">JUL-PAC-MAN</h1>
+            <p class="modal-subtitle">Samla pepparkakor, kanelbullar &amp; lussekatter i den neonbelysta jul-labyrinten!</p>
+
+            <div class="modal-tips">
+              <div><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> eller <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> för att styra</div>
+              <div>Svep på skärmen på mobil • <kbd>P</kbd> / <kbd>Space</kbd> för paus</div>
+              <div class="tip-highlight">Ät en <strong>Lussebulle</strong> för <em>Lucia Light Mode</em> och jaga julspökena!</div>
+            </div>
+
+            <button id="startBtn" class="primary-btn" type="button">Starta Spelet</button>
+          </div>
+        </div>
+
+        <!-- Pause Overlay -->
+        <div id="pauseOverlay" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+          <div class="modal-card modal-compact">
+            <h2 id="pauseTitle" class="modal-title">PAUSAD</h2>
+            <p class="modal-subtitle">Ta en klunk glögg och fortsätt när du är redo.</p>
+            <div class="modal-btn-row">
+              <button id="resumeBtn" class="primary-btn" type="button">Fortsätt</button>
+              <button id="restartFromPauseBtn" class="secondary-btn" type="button">Börja om</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Game Over Overlay -->
+        <div id="gameOverOverlay" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="gameOverTitle">
+          <div class="modal-card">
+            <div class="modal-lights" aria-hidden="true">
+              <span class="bulb b-red"></span>
+              <span class="bulb b-gold"></span>
+              <span class="bulb b-cyan"></span>
+              <span class="bulb b-green"></span>
+            </div>
+            <h2 id="gameOverTitle" class="modal-title title-red">SPELET SLUT</h2>
+            <p id="newRecordBadge" class="record-badge hidden">★ NYTT REKORD! ★</p>
+            <div class="gameover-stats">
+              <div class="go-stat">
+                <span>SLUTPOÄNG</span>
+                <strong id="finalScore">0</strong>
+              </div>
+              <div class="go-stat">
+                <span>REKORD</span>
+                <strong id="finalHighScore" class="stat-gold">0</strong>
+              </div>
+              <div class="go-stat">
+                <span>NIVÅ</span>
+                <strong id="finalLevel" class="stat-cyan">1</strong>
+              </div>
+            </div>
+            <button id="restartBtn" class="primary-btn" type="button">Spela Igen</button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Mobile Touch D-Pad (shown on touch/compact screens) -->
+    <nav class="touch-controls" aria-label="Touch direction controls">
+      <button class="dpad-btn dpad-up" data-dir="up" type="button" aria-label="Move up">▲</button>
+      <div class="dpad-mid">
+        <button class="dpad-btn dpad-left" data-dir="left" type="button" aria-label="Move left">◀</button>
+        <button class="dpad-btn dpad-down" data-dir="down" type="button" aria-label="Move down">▼</button>
+        <button class="dpad-btn dpad-right" data-dir="right" type="button" aria-label="Move right">▶</button>
+      </div>
+    </nav>
+  </div>
+
+  <script src="/game.js"></script>
+</body>
+</html>

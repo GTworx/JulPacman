@@ -1,0 +1,13 @@
+{
+  "name": "jul-pac-man",
+  "version": "1.0.0",
+  "description": "Jul-Pac-Man — Swedish Christmas-themed neon arcade Pac-Man game",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "private": true
+}
