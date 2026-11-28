@@ -878,36 +878,55 @@
         }
       });
 
-      // Touch swipe on canvas
-      this.canvas.addEventListener('touchstart', (e) => {
+      // Touch swipe on game stage (responsive mobile controls with queued turns)
+      const swipeSurface = document.querySelector('.stage-wrap') || this.canvas;
+      const resolveSwipeDir = (dx, dy) =>
+        Math.abs(dx) >= Math.abs(dy)
+          ? (dx > 0 ? 'right' : 'left')
+          : (dy > 0 ? 'down' : 'up');
+
+      swipeSurface.addEventListener('touchstart', (e) => {
+        if (e.target.closest('button')) return;
         if (e.touches.length > 0) {
           this.audio.unlock();
           this.touchStart = {
             x: e.touches[0].clientX,
-            y: e.touches[0].clientY
+            y: e.touches[0].clientY,
+            swipedDir: null
           };
         }
       }, { passive: true });
 
-      this.canvas.addEventListener('touchmove', (e) => {
+      swipeSurface.addEventListener('touchmove', (e) => {
         if (!this.touchStart || e.touches.length === 0) return;
-        const dx = e.touches[0].clientX - this.touchStart.x;
-        const dy = e.touches[0].clientY - this.touchStart.y;
-        const threshold = 22;
-        if (Math.abs(dx) > threshold || Math.abs(dy) > threshold) {
-          if (Math.abs(dx) > Math.abs(dy)) {
-            this._setPlayerInput(dx > 0 ? 'right' : 'left');
-          } else {
-            this._setPlayerInput(dy > 0 ? 'down' : 'up');
-          }
-          this.touchStart = {
-            x: e.touches[0].clientX,
-            y: e.touches[0].clientY
-          };
+        if (this.state === 'playing') {
+          e.preventDefault();
         }
+        const tx = e.touches[0].clientX;
+        const ty = e.touches[0].clientY;
+        const dx = tx - this.touchStart.x;
+        const dy = ty - this.touchStart.y;
+        const threshold = this.touchStart.swipedDir ? 28 : 14;
+
+        if (Math.abs(dx) >= threshold || Math.abs(dy) >= threshold) {
+          const dir = resolveSwipeDir(dx, dy);
+          this._setPlayerInput(dir);
+          this.touchStart = { x: tx, y: ty, swipedDir: dir };
+        }
+      }, { passive: false });
+
+      swipeSurface.addEventListener('touchend', (e) => {
+        if (this.touchStart && !this.touchStart.swipedDir && e.changedTouches.length > 0) {
+          const dx = e.changedTouches[0].clientX - this.touchStart.x;
+          const dy = e.changedTouches[0].clientY - this.touchStart.y;
+          if (Math.abs(dx) >= 10 || Math.abs(dy) >= 10) {
+            this._setPlayerInput(resolveSwipeDir(dx, dy));
+          }
+        }
+        this.touchStart = null;
       }, { passive: true });
 
-      this.canvas.addEventListener('touchend', () => {
+      swipeSurface.addEventListener('touchcancel', () => {
         this.touchStart = null;
       }, { passive: true });
 
@@ -1234,29 +1253,51 @@
       const curRow = Math.floor(p.y / TILE);
       const centerX = curCol * TILE + TILE / 2;
       const centerY = curRow * TILE + TILE / 2;
+      const step = p.speed * dt;
 
       // Instant 180-degree reversal
       if (p.nextDir !== 'none' && p.nextDir === OPPOSITE[p.dir]) {
         p.dir = p.nextDir;
       }
 
-      // Buffered turn when near tile center
+      // Apply buffered turn as soon as the next available maze opening is reached
       const distToCenter = Math.hypot(p.x - centerX, p.y - centerY);
-      const snapTol = Math.max(3.5, p.speed * dt * 1.15);
+      const snapTol = Math.max(6, step * 1.5);
+      let remainingStep = step;
+      let turnedThisFrame = false;
 
-      if (p.nextDir !== 'none' && p.nextDir !== p.dir && distToCenter <= snapTol) {
+      if (p.nextDir !== 'none' && p.nextDir !== p.dir) {
         const nd = DIRS[p.nextDir];
-        if (this._isWalkableForPlayer(curCol + nd.x, curRow + nd.y)) {
+        const canTurnHere = this._isWalkableForPlayer(curCol + nd.x, curRow + nd.y);
+
+        if (canTurnHere && distToCenter <= snapTol) {
           p.x = centerX;
           p.y = centerY;
           p.dir = p.nextDir;
+          turnedThisFrame = true;
+        } else if (canTurnHere) {
+          const curD = DIRS[p.dir];
+          const projX = p.x + curD.x * step;
+          const projY = p.y + curD.y * step;
+          const crossesCenter =
+            (curD.x > 0 && p.x <= centerX && projX >= centerX) ||
+            (curD.x < 0 && p.x >= centerX && projX <= centerX) ||
+            (curD.y > 0 && p.y <= centerY && projY >= centerY) ||
+            (curD.y < 0 && p.y >= centerY && projY <= centerY);
+
+          if (crossesCenter) {
+            remainingStep = Math.max(0, step - distToCenter);
+            p.x = centerX;
+            p.y = centerY;
+            p.dir = p.nextDir;
+            turnedThisFrame = true;
+          }
         }
       }
 
       const d = DIRS[p.dir];
-      const step = p.speed * dt;
-      let nextX = p.x + d.x * step;
-      let nextY = p.y + d.y * step;
+      let nextX = p.x + d.x * remainingStep;
+      let nextY = p.y + d.y * remainingStep;
 
       // Keep aligned to corridor centerline on perpendicular axis
       if (d.x !== 0) nextY = centerY;
@@ -1278,7 +1319,7 @@
       } else {
         p.x = nextX;
         p.y = nextY;
-        p.moving = true;
+        p.moving = turnedThisFrame || remainingStep > 0;
       }
 
       // Horizontal tunnel wrap-around
