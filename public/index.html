@@ -26,9 +26,12 @@
           <span class="stat-label">REKORD</span>
           <span class="stat-value stat-gold" id="highScoreValue">0</span>
         </div>
-        <div class="stat-box">
+        <div class="stat-box stat-level" id="levelStatBox">
           <span class="stat-label">NIVÅ</span>
-          <span class="stat-value stat-cyan" id="levelValue">1</span>
+          <div class="level-readout">
+            <span class="stat-value stat-cyan" id="levelValue">1</span>
+            <span class="level-tier tier-easy" id="levelTier">LÄTT</span>
+          </div>
         </div>
         <div class="stat-box stat-lives">
           <span class="stat-label">LIV</span>
@@ -80,6 +83,11 @@
           ✨ LUCIA LIGHT MODE <span id="luciaTimer">8.0s</span>
         </div>
 
+        <!-- Score Level-Up Toast (non-blocking) -->
+        <div id="levelToast" class="level-toast hidden" aria-live="polite">
+          <span id="levelToastText">⚡ NIVÅ 2 • Snabbare spöken!</span>
+        </div>
+
         <!-- Level-Up Banner -->
         <div id="levelBanner" class="level-banner hidden" aria-live="assertive">
           <div class="level-banner-inner">
@@ -106,6 +114,7 @@
             <div class="modal-tips">
               <div><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> eller <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> för att styra</div>
               <div>Svep på skärmen på mobil • <kbd>P</kbd> / <kbd>Space</kbd> för paus</div>
+              <div>Varje <strong>1000 poäng</strong> höjer nivån och gör spökena snabbare!</div>
               <div class="tip-highlight">Ät en <strong>Lussebulle</strong> för <em>Lucia Light Mode</em> och jaga julspökena!</div>
             </div>
 

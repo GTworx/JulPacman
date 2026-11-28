@@ -122,6 +122,56 @@ html, body {
   text-shadow: 0 0 10px rgba(0, 240, 255, 0.4);
 }
 
+.stat-level {
+  min-width: 74px;
+}
+
+.level-readout {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.level-tier {
+  font-size: 0.56rem;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  padding: 2px 5px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  line-height: 1.1;
+}
+
+.tier-easy {
+  color: var(--neon-green);
+  background: rgba(0, 255, 136, 0.12);
+}
+
+.tier-medium {
+  color: var(--neon-cyan);
+  background: rgba(0, 240, 255, 0.12);
+}
+
+.tier-hard {
+  color: var(--neon-gold);
+  background: rgba(255, 215, 0, 0.14);
+}
+
+.tier-extreme {
+  color: var(--neon-red);
+  background: rgba(255, 42, 85, 0.16);
+}
+
+.level-bump {
+  animation: levelBump 0.55s ease-out;
+}
+
+@keyframes levelBump {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.22); filter: brightness(1.35); }
+  100% { transform: scale(1); }
+}
+
 .stat-lives {
   min-width: 96px;
 }
@@ -259,6 +309,32 @@ html, body {
   font-family: var(--font-mono);
   margin-left: 4px;
   color: #FFF;
+}
+
+/* Score Level-Up Toast */
+.level-toast {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(10, 18, 40, 0.94);
+  border: 1.5px solid var(--neon-cyan);
+  color: var(--text-main);
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  box-shadow: 0 0 20px rgba(0, 240, 255, 0.4);
+  pointer-events: none;
+  white-space: nowrap;
+  z-index: 6;
+  animation: toastPop 0.25s ease-out;
+}
+
+@keyframes toastPop {
+  from { opacity: 0; transform: translate(-50%, 8px) scale(0.95); }
+  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
 }
 
 /* Level-Up Banner */
@@ -564,6 +640,15 @@ kbd {
 
   .stat-box {
     min-width: 46px;
+  }
+
+  .stat-level {
+    min-width: 60px;
+  }
+
+  .level-tier {
+    font-size: 0.5rem;
+    padding: 1px 4px;
   }
 
   .stat-value {

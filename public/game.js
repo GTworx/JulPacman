@@ -65,7 +65,8 @@
     ghostBase: 200
   };
 
-  const LUCIA_DURATION = 8.0;       // seconds
+  const POINTS_PER_LEVEL = 1000;    // level increases every 1000 points
+  const LUCIA_DURATION = 8.0;       // fallback default seconds
   const BONUS_DURATION = 10.0;      // seconds
   const BONUS_COOLDOWN_MIN = 14.0;  // seconds between polkagris spawns
   const BONUS_COOLDOWN_MAX = 22.0;
@@ -534,8 +535,12 @@
       this.scoreEl = document.getElementById('scoreValue');
       this.highScoreEl = document.getElementById('highScoreValue');
       this.levelEl = document.getElementById('levelValue');
+      this.levelTierEl = document.getElementById('levelTier');
+      this.levelStatBoxEl = document.getElementById('levelStatBox');
       this.luciaBannerEl = document.getElementById('luciaBanner');
       this.luciaTimerEl = document.getElementById('luciaTimer');
+      this.levelToastEl = document.getElementById('levelToast');
+      this.levelToastTextEl = document.getElementById('levelToastText');
       this.levelBannerEl = document.getElementById('levelBanner');
       this.levelBannerTitleEl = document.getElementById('levelBannerTitle');
       this.levelBannerSubEl = document.getElementById('levelBannerSub');
@@ -565,6 +570,7 @@
       this.level = 1;
       this.lives = 3;
       this.luciaTimer = 0;
+      this.levelToastTimer = 0;
       this.ghostCombo = 0;
       this.time = 0;
       this.stateTimer = 0;
@@ -679,6 +685,7 @@
       }
 
       this.luciaTimer = 0;
+      this.levelToastTimer = 0;
       this.ghostCombo = 0;
       this.popups = [];
       this.bonus = {
@@ -706,19 +713,58 @@
       this._updateHUD();
     }
 
+    _getLevelConfig(level = this.level) {
+      const lvl = Math.max(1, level);
+      let tierLabel = 'LÄTT';
+      let tierClass = 'tier-easy';
+      if (lvl >= 7) {
+        tierLabel = 'EXTREM';
+        tierClass = 'tier-extreme';
+      } else if (lvl >= 5) {
+        tierLabel = 'SVÅR';
+        tierClass = 'tier-hard';
+      } else if (lvl >= 3) {
+        tierLabel = 'MEDEL';
+        tierClass = 'tier-medium';
+      }
+
+      const wanderTable = [0.35, 0.22, 0.12, 0.05];
+      return {
+        level: lvl,
+        tierLabel,
+        tierClass,
+        playerSpeed: Math.min(144, 126 + (lvl - 1) * 2),
+        ghostBaseSpeed: Math.min(156, 72 + (lvl - 1) * 11),
+        ghostWanderChance: wanderTable[lvl - 1] ?? 0,
+        releaseStep: Math.max(1.2, 3.0 - (lvl - 1) * 0.25),
+        luciaDuration: Math.max(4.5, 8.5 - (lvl - 1) * 0.4)
+      };
+    }
+
+    _applyLevelDifficulty() {
+      const cfg = this._getLevelConfig(this.level);
+      if (this.player) {
+        this.player.speed = cfg.playerSpeed;
+      }
+      for (const g of this.ghosts) {
+        g.speed = cfg.ghostBaseSpeed * (g.speedFactor || 1);
+      }
+    }
+
     _resetPositions() {
-      const pSpeed = Math.min(168, 124 + (this.level - 1) * 7);
+      const cfg = this._getLevelConfig(this.level);
       this.player = {
         x: this.playerSpawn.col * TILE + TILE / 2,
         y: this.playerSpawn.row * TILE + TILE / 2,
         dir: 'left',
         nextDir: 'left',
-        speed: pSpeed,
+        speed: cfg.playerSpeed,
         mouthPhase: 0,
         moving: false
       };
 
-      const gBaseSpeed = Math.min(156, 108 + (this.level - 1) * 8);
+      const gBaseSpeed = cfg.ghostBaseSpeed;
+      const rStep = cfg.releaseStep;
 
       // 4 Festive Ghosts with distinct Christmas accessories & AI personalities
       this.ghosts = [
@@ -732,6 +778,7 @@
           x: 10 * TILE + TILE / 2,
           y: 8 * TILE + TILE / 2,
           dir: 'left',
+          speedFactor: 1.0,
           speed: gBaseSpeed,
           mode: 'active',
           releaseTimer: 0
@@ -746,9 +793,10 @@
           x: 10 * TILE + TILE / 2,
           y: 10 * TILE + TILE / 2,
           dir: 'up',
+          speedFactor: 0.98,
           speed: gBaseSpeed * 0.98,
           mode: 'in_house',
-          releaseTimer: 2.2
+          releaseTimer: rStep
         },
         {
           id: 'frosty',
@@ -760,9 +808,10 @@
           x: 9 * TILE + TILE / 2,
           y: 10 * TILE + TILE / 2,
           dir: 'up',
+          speedFactor: 0.96,
           speed: gBaseSpeed * 0.96,
           mode: 'in_house',
-          releaseTimer: 4.5
+          releaseTimer: rStep * 2
         },
         {
           id: 'tomten',
@@ -774,9 +823,10 @@
           x: 11 * TILE + TILE / 2,
           y: 10 * TILE + TILE / 2,
           dir: 'up',
+          speedFactor: 0.94,
           speed: gBaseSpeed * 0.94,
           mode: 'in_house',
-          releaseTimer: 6.8
+          releaseTimer: rStep * 3
         }
       ];
     }
@@ -946,11 +996,13 @@
     startNewGame() {
       this.audio.unlock();
       this._resetLevel(1, true);
+      this.levelToastTimer = 0;
       this.state = 'playing';
       this.startOverlay.classList.add('hidden');
       this.pauseOverlay.classList.add('hidden');
       this.gameOverOverlay.classList.add('hidden');
       this.levelBannerEl.classList.add('hidden');
+      this.levelToastEl.classList.add('hidden');
       this.pauseIcon.textContent = '⏸';
       this.audio.playBjallerklang(false);
     }
@@ -980,6 +1032,24 @@
         this.newRecordAchieved = true;
         this._saveHighScore(this.highScore);
       }
+
+      // Level up every 1000 points — ghosts immediately move faster
+      const targetLevel = Math.floor(this.score / POINTS_PER_LEVEL) + 1;
+      if (targetLevel > this.level) {
+        this.level = targetLevel;
+        this._applyLevelDifficulty();
+        const cfg = this._getLevelConfig(this.level);
+        this.levelToastTextEl.textContent = `⚡ NIVÅ ${this.level} (${cfg.tierLabel}) • Snabbare spöken!`;
+        this.levelToastEl.classList.remove('hidden');
+        this.levelToastTimer = 2.6;
+        if (this.levelStatBoxEl) {
+          this.levelStatBoxEl.classList.remove('level-bump');
+          void this.levelStatBoxEl.offsetWidth;
+          this.levelStatBoxEl.classList.add('level-bump');
+        }
+        this.audio.playFestiveChime(false);
+      }
+
       this._updateHUD();
       if (popupX !== undefined && popupY !== undefined) {
         this.popups.push({
@@ -994,9 +1064,14 @@
     }
 
     _updateHUD() {
+      const cfg = this._getLevelConfig(this.level);
       this.scoreEl.textContent = String(this.score);
       this.highScoreEl.textContent = String(this.highScore);
       this.levelEl.textContent = String(this.level);
+      if (this.levelTierEl) {
+        this.levelTierEl.textContent = cfg.tierLabel;
+        this.levelTierEl.className = `level-tier ${cfg.tierClass}`;
+      }
       this._renderLives();
 
       if (this.luciaTimer > 0 && this.state === 'playing') {
@@ -1057,7 +1132,7 @@
         this._updatePopups(dt);
         if (this.stateTimer <= 0) {
           this.levelBannerEl.classList.add('hidden');
-          this._resetLevel(this.level + 1, false);
+          this._resetLevel(this.level, false);
           this.state = 'playing';
         }
       }
@@ -1091,6 +1166,14 @@
     }
 
     _updatePlaying(dt) {
+      // Score level-up toast countdown
+      if (this.levelToastTimer > 0) {
+        this.levelToastTimer = Math.max(0, this.levelToastTimer - dt);
+        if (this.levelToastTimer === 0) {
+          this.levelToastEl.classList.add('hidden');
+        }
+      }
+
       // Lucia Light Mode countdown
       if (this.luciaTimer > 0) {
         this.luciaTimer = Math.max(0, this.luciaTimer - dt);
@@ -1129,14 +1212,17 @@
       this._checkGhostCollisions();
       this._updatePopups(dt);
 
-      // Level complete check
+      // Board complete check (refill maze while keeping score-based level)
       if (this.pelletsLeft <= 0) {
+        const cfg = this._getLevelConfig(this.level);
         this.state = 'levelup';
         this.stateTimer = 2.4;
         this.luciaTimer = 0;
+        this.levelToastTimer = 0;
         this.luciaBannerEl.classList.add('hidden');
-        this.levelBannerTitleEl.textContent = `NIVÅ ${this.level + 1}`;
-        this.levelBannerSubEl.textContent = 'Snabbare spöken & nya julgodsaker!';
+        this.levelToastEl.classList.add('hidden');
+        this.levelBannerTitleEl.textContent = `BANA KLAR!`;
+        this.levelBannerSubEl.textContent = `Fortsätter på nivå ${this.level} (${cfg.tierLabel}) med nya julgodsaker!`;
         this.levelBannerEl.classList.remove('hidden');
         this.audio.playBjallerklang(true);
       }
@@ -1249,7 +1335,8 @@
     }
 
     _activateLuciaMode() {
-      this.luciaTimer = LUCIA_DURATION;
+      const cfg = this._getLevelConfig(this.level);
+      this.luciaTimer = cfg.luciaDuration || LUCIA_DURATION;
       this.ghostCombo = 0;
       for (const g of this.ghosts) {
         if (g.mode === 'active') {
@@ -1419,7 +1506,12 @@
         return this._bfsDirToward(col, row, valid, 10, 8);
       }
 
-      // Active AI personalities — all actively hunt Pac-Man using maze pathfinding
+      // Active AI personalities — scale from forgiving (easy) to relentless (hard)
+      const cfg = this._getLevelConfig(this.level);
+      if (cfg.ghostWanderChance > 0 && Math.random() < cfg.ghostWanderChance) {
+        return valid[Math.floor(Math.random() * valid.length)];
+      }
+
       const pd = DIRS[this.player.dir] || DIRS.left;
 
       if (g.personality === 'chaser') {
@@ -1556,10 +1648,13 @@
     }
 
     _triggerGameOver() {
+      const cfg = this._getLevelConfig(this.level);
       this.state = 'gameover';
+      this.levelToastTimer = 0;
+      this.levelToastEl.classList.add('hidden');
       this.finalScoreEl.textContent = String(this.score);
       this.finalHighScoreEl.textContent = String(this.highScore);
-      this.finalLevelEl.textContent = String(this.level);
+      this.finalLevelEl.textContent = `${this.level} (${cfg.tierLabel})`;
       if (this.newRecordAchieved && this.score > 0) {
         this.newRecordBadge.classList.remove('hidden');
       } else {
