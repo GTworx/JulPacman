@@ -285,27 +285,45 @@ html, body {
   touch-action: none;
 }
 
-/* Lucia Status Pill */
-.lucia-pill {
+/* Active Power-Up Status Pills */
+.status-pills {
   position: absolute;
   top: 12px;
   left: 50%;
   transform: translateX(-50%);
-  padding: 4px 12px;
-  border-radius: 999px;
-  background: rgba(10, 16, 35, 0.9);
-  border: 1px solid var(--neon-gold);
-  color: var(--neon-gold);
-  font-size: 0.78rem;
-  font-weight: 800;
-  letter-spacing: 0.8px;
-  box-shadow: 0 0 16px rgba(255, 215, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
   pointer-events: none;
-  white-space: nowrap;
   z-index: 5;
 }
 
-.lucia-pill span {
+.lucia-pill,
+.freeze-pill {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(10, 16, 35, 0.92);
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  white-space: nowrap;
+}
+
+.lucia-pill {
+  border: 1px solid var(--neon-gold);
+  color: var(--neon-gold);
+  box-shadow: 0 0 16px rgba(255, 215, 0, 0.45);
+}
+
+.freeze-pill {
+  border: 1px solid var(--neon-cyan);
+  color: #B8F6FF;
+  box-shadow: 0 0 16px rgba(0, 240, 255, 0.5);
+}
+
+.lucia-pill span,
+.freeze-pill span {
   font-family: var(--font-mono);
   margin-left: 4px;
   color: #FFF;

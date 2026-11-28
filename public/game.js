@@ -61,15 +61,22 @@
     pepparkaka: 10,
     kanelbulle: 50,
     lussebulle: 100,
+    frysgodis: 150,
     polkagris: 300,
     ghostBase: 200
   };
 
   const POINTS_PER_LEVEL = 1000;    // level increases every 1000 points
+  const MAX_LEVEL = 10;             // 10 levels total (easy -> hard)
   const LUCIA_DURATION = 8.0;       // fallback default seconds
   const BONUS_DURATION = 10.0;      // seconds
   const BONUS_COOLDOWN_MIN = 14.0;  // seconds between polkagris spawns
   const BONUS_COOLDOWN_MAX = 22.0;
+  const FREEZER_DURATION = 11.0;          // seconds frysgodis stays on maze
+  const FREEZER_EFFECT_DURATION = 6.5;    // seconds ghosts are slowed down
+  const FREEZER_SPEED_MULT = 0.48;        // ghost speed multiplier while frozen
+  const FREEZER_COOLDOWN_MIN = 15.0;      // seconds between frysgodis spawns
+  const FREEZER_COOLDOWN_MAX = 24.0;
   const HIGH_SCORE_KEY = 'julpacman_highscore_v1';
 
   // =========================================================================
@@ -182,6 +189,15 @@
       const now = this.ctx.currentTime;
       [880, 1174.66, 1567.98].forEach((f, i) => {
         this._tone(f, now + i * 0.07, 0.18, 'sine', 0.05);
+      });
+    }
+
+    playFreezeChime() {
+      if (this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      [1318.5, 1046.5, 1567.98, 2093.0].forEach((f, i) => {
+        this._tone(f, now + i * 0.055, 0.22, 'sine', 0.065);
+        this._tone(f * 0.5, now + i * 0.055, 0.18, 'triangle', 0.035);
       });
     }
 
@@ -395,6 +411,59 @@
     ctx.restore();
   }
 
+  function drawFrysgodis(ctx, cx, cy, time = 0, scale = 1) {
+    ctx.save();
+    ctx.translate(cx, cy + Math.sin(time * 5.0) * 1.4);
+    ctx.rotate(-0.28);
+    ctx.scale(scale, scale);
+
+    ctx.shadowColor = '#00F0FF';
+    ctx.shadowBlur = 11;
+
+    // Twisted icy candy wrapper ends
+    ctx.fillStyle = '#7CEEFF';
+    ctx.beginPath();
+    ctx.moveTo(-5.5, 0);
+    ctx.lineTo(-10.2, -4.4);
+    ctx.lineTo(-10.2, 4.4);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(5.5, 0);
+    ctx.lineTo(10.2, -4.4);
+    ctx.lineTo(10.2, 4.4);
+    ctx.closePath();
+    ctx.fill();
+
+    // Frosted bonbon center
+    const grad = ctx.createRadialGradient(-1.5, -1.8, 1, 0, 0, 6.8);
+    grad.addColorStop(0, '#FFFFFF');
+    grad.addColorStop(0.45, '#5CEEFF');
+    grad.addColorStop(1, '#0284C7');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 6.6, 5.1, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Crisp snowflake cross on candy
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(-3.2, 0);
+    ctx.lineTo(3.2, 0);
+    ctx.moveTo(0, -3.2);
+    ctx.lineTo(0, 3.2);
+    ctx.moveTo(-2.1, -2.1);
+    ctx.lineTo(2.1, 2.1);
+    ctx.moveTo(2.1, -2.1);
+    ctx.lineTo(-2.1, 2.1);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
   function drawSantaPacMan(ctx, cx, cy, radius, dirKey, mouthOpen, time, luciaActive = false) {
     ctx.save();
     ctx.translate(cx, cy);
@@ -539,6 +608,8 @@
       this.levelStatBoxEl = document.getElementById('levelStatBox');
       this.luciaBannerEl = document.getElementById('luciaBanner');
       this.luciaTimerEl = document.getElementById('luciaTimer');
+      this.freezeBannerEl = document.getElementById('freezeBanner');
+      this.freezeTimerEl = document.getElementById('freezeTimer');
       this.levelToastEl = document.getElementById('levelToast');
       this.levelToastTextEl = document.getElementById('levelToastText');
       this.levelBannerEl = document.getElementById('levelBanner');
@@ -570,6 +641,7 @@
       this.level = 1;
       this.lives = 3;
       this.luciaTimer = 0;
+      this.freezeTimer = 0;
       this.levelToastTimer = 0;
       this.ghostCombo = 0;
       this.time = 0;
@@ -581,6 +653,7 @@
       this.pelletsLeft = 0;
       this.wallLights = [];
       this.treeTiles = [];
+      this.walkableTiles = [];
       this.playerSpawn = { col: 10, row: 16 };
       this.bonusSpawn = { col: 10, row: 12 };
 
@@ -589,6 +662,15 @@
         active: false,
         timer: 0,
         cooldown: 12
+      };
+
+      // Random Frysgodis (freezer candy) state
+      this.freezer = {
+        active: false,
+        col: 10,
+        row: 12,
+        timer: 0,
+        cooldown: 10
       };
 
       // Visual FX
@@ -648,6 +730,7 @@
     _initMazeGeometry() {
       this.wallLights = [];
       this.treeTiles = [];
+      this.walkableTiles = [];
 
       for (let r = 0; r < ROWS; r++) {
         for (let c = 0; c < COLS; c++) {
@@ -655,6 +738,10 @@
           if (ch === 'P') this.playerSpawn = { col: c, row: r };
           if (ch === 'B') this.bonusSpawn = { col: c, row: r };
           if (ch === 'T') this.treeTiles.push({ col: c, row: r });
+
+          if (ch !== '#' && ch !== 'T' && ch !== '-' && ch !== 'G' && c >= 1 && c <= COLS - 2) {
+            this.walkableTiles.push({ col: c, row: r });
+          }
 
           // Place glowing Christmas bulbs along outer & inner wall edges
           if (ch === '#' && !this._isGhostHouseWall(r, c)) {
@@ -685,6 +772,7 @@
       }
 
       this.luciaTimer = 0;
+      this.freezeTimer = 0;
       this.levelToastTimer = 0;
       this.ghostCombo = 0;
       this.popups = [];
@@ -692,6 +780,13 @@
         active: false,
         timer: 0,
         cooldown: 11 + Math.random() * 5
+      };
+      this.freezer = {
+        active: false,
+        col: this.bonusSpawn.col,
+        row: this.bonusSpawn.row,
+        timer: 0,
+        cooldown: 9 + Math.random() * 6
       };
 
       // Populate grid & count collectibles
@@ -714,13 +809,13 @@
     }
 
     _getLevelConfig(level = this.level) {
-      const lvl = Math.max(1, level);
+      const lvl = Math.max(1, Math.min(MAX_LEVEL, level));
       let tierLabel = 'LÄTT';
       let tierClass = 'tier-easy';
-      if (lvl >= 7) {
+      if (lvl >= 9) {
         tierLabel = 'EXTREM';
         tierClass = 'tier-extreme';
-      } else if (lvl >= 5) {
+      } else if (lvl >= 6) {
         tierLabel = 'SVÅR';
         tierClass = 'tier-hard';
       } else if (lvl >= 3) {
@@ -728,15 +823,15 @@
         tierClass = 'tier-medium';
       }
 
-      const wanderTable = [0.35, 0.22, 0.12, 0.05];
+      const wanderTable = [0.35, 0.24, 0.14, 0.08, 0.04];
       return {
         level: lvl,
         tierLabel,
         tierClass,
-        playerSpeed: Math.min(144, 126 + (lvl - 1) * 2),
-        ghostBaseSpeed: Math.min(156, 72 + (lvl - 1) * 11),
+        playerSpeed: 126 + (lvl - 1) * 2,
+        ghostBaseSpeed: 72 + (lvl - 1) * 9,
         ghostWanderChance: wanderTable[lvl - 1] ?? 0,
-        releaseStep: Math.max(1.2, 3.0 - (lvl - 1) * 0.25),
+        releaseStep: Math.max(1.2, 3.0 - (lvl - 1) * 0.2),
         luciaDuration: Math.max(4.5, 8.5 - (lvl - 1) * 0.4)
       };
     }
@@ -995,6 +1090,7 @@
         else if (type === 'kanelbulle') drawKanelbulle(lctx, 11, 11, 1.05);
         else if (type === 'lussebulle') drawLussebulle(lctx, 11, 11, 0, 0.95);
         else if (type === 'polkagris') drawPolkagris(lctx, 11, 11, 0, 0.88);
+        else if (type === 'frysgodis') drawFrysgodis(lctx, 11, 11, 0, 0.92);
       });
     }
 
@@ -1022,6 +1118,7 @@
       this.gameOverOverlay.classList.add('hidden');
       this.levelBannerEl.classList.add('hidden');
       this.levelToastEl.classList.add('hidden');
+      this.freezeBannerEl.classList.add('hidden');
       this.pauseIcon.textContent = '⏸';
       this.audio.playBjallerklang(false);
     }
@@ -1052,13 +1149,13 @@
         this._saveHighScore(this.highScore);
       }
 
-      // Level up every 1000 points — ghosts immediately move faster
-      const targetLevel = Math.floor(this.score / POINTS_PER_LEVEL) + 1;
+      // Level up every 1000 points up to MAX_LEVEL (10) — ghosts immediately move faster
+      const targetLevel = Math.min(MAX_LEVEL, Math.floor(this.score / POINTS_PER_LEVEL) + 1);
       if (targetLevel > this.level) {
         this.level = targetLevel;
         this._applyLevelDifficulty();
         const cfg = this._getLevelConfig(this.level);
-        this.levelToastTextEl.textContent = `⚡ NIVÅ ${this.level} (${cfg.tierLabel}) • Snabbare spöken!`;
+        this.levelToastTextEl.textContent = `⚡ NIVÅ ${this.level}/${MAX_LEVEL} (${cfg.tierLabel}) • Snabbare spöken!`;
         this.levelToastEl.classList.remove('hidden');
         this.levelToastTimer = 2.6;
         if (this.levelStatBoxEl) {
@@ -1086,7 +1183,7 @@
       const cfg = this._getLevelConfig(this.level);
       this.scoreEl.textContent = String(this.score);
       this.highScoreEl.textContent = String(this.highScore);
-      this.levelEl.textContent = String(this.level);
+      this.levelEl.textContent = `${this.level}/${MAX_LEVEL}`;
       if (this.levelTierEl) {
         this.levelTierEl.textContent = cfg.tierLabel;
         this.levelTierEl.className = `level-tier ${cfg.tierClass}`;
@@ -1098,6 +1195,13 @@
         this.luciaTimerEl.textContent = `${this.luciaTimer.toFixed(1)}s`;
       } else {
         this.luciaBannerEl.classList.add('hidden');
+      }
+
+      if (this.freezeTimer > 0 && this.state === 'playing') {
+        this.freezeBannerEl.classList.remove('hidden');
+        this.freezeTimerEl.textContent = `${this.freezeTimer.toFixed(1)}s`;
+      } else {
+        this.freezeBannerEl.classList.add('hidden');
       }
     }
 
@@ -1184,6 +1288,24 @@
       }
     }
 
+    _spawnFreezer() {
+      const pCol = this.player ? Math.floor(this.player.x / TILE) : this.playerSpawn.col;
+      const pRow = this.player ? Math.floor(this.player.y / TILE) : this.playerSpawn.row;
+      const candidates = this.walkableTiles.filter((t) => {
+        if (t.col === this.bonusSpawn.col && t.row === this.bonusSpawn.row) return false;
+        if (Math.hypot(t.col - pCol, t.row - pRow) < 4) return false;
+        return true;
+      });
+      const pool = candidates.length > 0 ? candidates : this.walkableTiles;
+      if (pool.length === 0) return;
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+      this.freezer.col = pick.col;
+      this.freezer.row = pick.row;
+      this.freezer.active = true;
+      this.freezer.timer = FREEZER_DURATION;
+      this.audio.playBonusSpawn();
+    }
+
     _updatePlaying(dt) {
       // Score level-up toast countdown
       if (this.levelToastTimer > 0) {
@@ -1209,6 +1331,16 @@
         }
       }
 
+      // Frysgodis freeze countdown
+      if (this.freezeTimer > 0) {
+        this.freezeTimer = Math.max(0, this.freezeTimer - dt);
+        this.freezeBannerEl.classList.remove('hidden');
+        this.freezeTimerEl.textContent = `${this.freezeTimer.toFixed(1)}s`;
+        if (this.freezeTimer === 0) {
+          this.freezeBannerEl.classList.add('hidden');
+        }
+      }
+
       // Polkagris bonus spawn timer
       if (this.bonus.active) {
         this.bonus.timer -= dt;
@@ -1225,6 +1357,20 @@
         }
       }
 
+      // Random Frysgodis (freezer candy) spawn timer
+      if (this.freezer.active) {
+        this.freezer.timer -= dt;
+        if (this.freezer.timer <= 0) {
+          this.freezer.active = false;
+          this.freezer.cooldown = FREEZER_COOLDOWN_MIN + Math.random() * (FREEZER_COOLDOWN_MAX - FREEZER_COOLDOWN_MIN);
+        }
+      } else {
+        this.freezer.cooldown -= dt;
+        if (this.freezer.cooldown <= 0) {
+          this._spawnFreezer();
+        }
+      }
+
       this._updatePlayer(dt);
       this._checkCollectibles();
       this._updateGhosts(dt);
@@ -1237,11 +1383,13 @@
         this.state = 'levelup';
         this.stateTimer = 2.4;
         this.luciaTimer = 0;
+        this.freezeTimer = 0;
         this.levelToastTimer = 0;
         this.luciaBannerEl.classList.add('hidden');
+        this.freezeBannerEl.classList.add('hidden');
         this.levelToastEl.classList.add('hidden');
         this.levelBannerTitleEl.textContent = `BANA KLAR!`;
-        this.levelBannerSubEl.textContent = `Fortsätter på nivå ${this.level} (${cfg.tierLabel}) med nya julgodsaker!`;
+        this.levelBannerSubEl.textContent = `Fortsätter på nivå ${this.level}/${MAX_LEVEL} (${cfg.tierLabel}) med nya julgodsaker!`;
         this.levelBannerEl.classList.remove('hidden');
         this.audio.playBjallerklang(true);
       }
@@ -1373,6 +1521,27 @@
           this.audio.playFestiveChime(true);
         }
       }
+
+      // Check Frysgodis (freezer candy) collection
+      if (this.freezer.active) {
+        const fx = this.freezer.col * TILE + TILE / 2;
+        const fy = this.freezer.row * TILE + TILE / 2;
+        if (Math.hypot(p.x - fx, p.y - fy) < TILE * 0.55) {
+          this.freezer.active = false;
+          this.freezer.cooldown = FREEZER_COOLDOWN_MIN + Math.random() * (FREEZER_COOLDOWN_MAX - FREEZER_COOLDOWN_MIN);
+          this.freezeTimer = FREEZER_EFFECT_DURATION;
+          this._addScore(SCORES.frysgodis, fx, fy - 8, '#5CEEFF');
+          this.popups.push({
+            text: '❄️ FRYS!',
+            x: fx,
+            y: fy - 22,
+            color: '#B8F6FF',
+            life: 1.15,
+            maxLife: 1.15
+          });
+          this.audio.playFreezeChime();
+        }
+      }
     }
 
     _activateLuciaMode() {
@@ -1407,7 +1576,8 @@
         }
 
         if (g.mode === 'exiting') {
-          const exitSpeed = 95 * dt;
+          const freezeMult = this.freezeTimer > 0 ? FREEZER_SPEED_MULT : 1.0;
+          const exitSpeed = 95 * freezeMult * dt;
           if (Math.abs(g.x - doorX) > 2) {
             g.x += Math.sign(doorX - g.x) * Math.min(exitSpeed, Math.abs(doorX - g.x));
           } else {
@@ -1423,8 +1593,9 @@
           continue;
         }
 
-        const speedMult = g.mode === 'frightened' ? 0.62 : (g.mode === 'eaten' ? 1.85 : 1.0);
-        const speed = g.speed * speedMult;
+        const baseMult = g.mode === 'frightened' ? 0.62 : (g.mode === 'eaten' ? 1.85 : 1.0);
+        const freezeMult = (this.freezeTimer > 0 && g.mode !== 'eaten') ? FREEZER_SPEED_MULT : 1.0;
+        const speed = g.speed * baseMult * freezeMult;
         const step = speed * dt;
 
         // If eaten eyes reach the door above Santa's Workshop, drop back inside & respawn
@@ -1677,7 +1848,9 @@
             // Player loses a life
             this.lives--;
             this.luciaTimer = 0;
+            this.freezeTimer = 0;
             this.luciaBannerEl.classList.add('hidden');
+            this.freezeBannerEl.classList.add('hidden');
             this.state = 'dying';
             this.stateTimer = 1.25;
             this._updateHUD();
@@ -1692,10 +1865,12 @@
       const cfg = this._getLevelConfig(this.level);
       this.state = 'gameover';
       this.levelToastTimer = 0;
+      this.freezeTimer = 0;
       this.levelToastEl.classList.add('hidden');
+      this.freezeBannerEl.classList.add('hidden');
       this.finalScoreEl.textContent = String(this.score);
       this.finalHighScoreEl.textContent = String(this.highScore);
-      this.finalLevelEl.textContent = `${this.level} (${cfg.tierLabel})`;
+      this.finalLevelEl.textContent = `${this.level}/${MAX_LEVEL} (${cfg.tierLabel})`;
       if (this.newRecordAchieved && this.score > 0) {
         this.newRecordBadge.classList.remove('hidden');
       } else {
@@ -1884,6 +2059,15 @@
           drawPolkagris(ctx, bx, by, this.time, 1.15);
         }
       }
+
+      // Random Frysgodis (freezer candy)
+      if (this.freezer.active) {
+        const fx = this.freezer.col * TILE + TILE / 2;
+        const fy = this.freezer.row * TILE + TILE / 2;
+        if (this.freezer.timer > 2 || Math.floor(this.time * 8) % 2 === 0) {
+          drawFrysgodis(ctx, fx, fy, this.time, 1.12);
+        }
+      }
     }
 
     _renderPlayer(ctx) {
@@ -1917,14 +2101,15 @@
       }
 
       const isFrightened = g.mode === 'frightened';
+      const isFrozen = this.freezeTimer > 0;
       const isFlashing = isFrightened && this.luciaTimer < 2.2 && Math.floor(this.time * 10) % 2 === 0;
       const bodyColor = isFrightened
         ? (isFlashing ? '#E0F7FF' : '#2563EB')
         : g.color;
 
       // Ghost silhouette with wavy bottom
-      ctx.shadowColor = isFrightened ? '#00F0FF' : g.color;
-      ctx.shadowBlur = isFrightened ? 12 : 9;
+      ctx.shadowColor = (isFrightened || isFrozen) ? '#00F0FF' : g.color;
+      ctx.shadowBlur = (isFrightened || isFrozen) ? 13 : 9;
       ctx.fillStyle = bodyColor;
 
       ctx.beginPath();
@@ -1937,6 +2122,15 @@
       ctx.quadraticCurveTo(-r + segW * 0.5, r + 2.5 + wave, -r, r - 1);
       ctx.closePath();
       ctx.fill();
+
+      // Icy frost overlay when slowed by Frysgodis
+      if (isFrozen) {
+        ctx.fillStyle = 'rgba(140, 240, 255, 0.34)';
+        ctx.fill();
+        ctx.strokeStyle = '#7CEEFF';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+      }
       ctx.shadowBlur = 0;
 
       // Face

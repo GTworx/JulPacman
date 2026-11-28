@@ -29,7 +29,7 @@
         <div class="stat-box stat-level" id="levelStatBox">
           <span class="stat-label">NIVÅ</span>
           <div class="level-readout">
-            <span class="stat-value stat-cyan" id="levelValue">1</span>
+            <span class="stat-value stat-cyan" id="levelValue">1/10</span>
             <span class="level-tier tier-easy" id="levelTier">LÄTT</span>
           </div>
         </div>
@@ -67,6 +67,10 @@
         <canvas class="legend-icon" data-icon="polkagris" width="22" height="22"></canvas>
         <span>Polkagris <strong>300</strong></span>
       </div>
+      <div class="legend-item">
+        <canvas class="legend-icon" data-icon="frysgodis" width="22" height="22"></canvas>
+        <span>Frysgodis <strong>150</strong></span>
+      </div>
       <div class="legend-item legend-lucia">
         <span class="lucia-dot"></span>
         <span>Lucia-kombo <strong>200–1600</strong></span>
@@ -78,9 +82,14 @@
       <div class="canvas-frame" id="canvasFrame">
         <canvas id="gameCanvas" aria-label="Jul-Pac-Man game board"></canvas>
 
-        <!-- Lucia Mode Status Pill -->
-        <div id="luciaBanner" class="lucia-pill hidden" aria-live="polite">
-          ✨ LUCIA LIGHT MODE <span id="luciaTimer">8.0s</span>
+        <!-- Active Power-Up Status Pills -->
+        <div class="status-pills" aria-live="polite">
+          <div id="luciaBanner" class="lucia-pill hidden">
+            ✨ LUCIA LIGHT MODE <span id="luciaTimer">8.0s</span>
+          </div>
+          <div id="freezeBanner" class="freeze-pill hidden">
+            ❄️ FRYSLÄGE <span id="freezeTimer">6.5s</span>
+          </div>
         </div>
 
         <!-- Score Level-Up Toast (non-blocking) -->
@@ -114,8 +123,8 @@
             <div class="modal-tips">
               <div><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> eller <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> för att styra</div>
               <div>Svep på skärmen på mobil • <kbd>P</kbd> / <kbd>Space</kbd> för paus</div>
-              <div>Varje <strong>1000 poäng</strong> höjer nivån och gör spökena snabbare!</div>
-              <div class="tip-highlight">Ät en <strong>Lussebulle</strong> för <em>Lucia Light Mode</em> och jaga julspökena!</div>
+              <div>Varje <strong>1000 poäng</strong> höjer nivån (1–10) och gör spökena snabbare!</div>
+              <div class="tip-highlight">Ät en <strong>Lussebulle</strong> för <em>Lucia Light Mode</em> eller <strong>Frysgodis</strong> ❄️ för att sakta ner spökena!</div>
             </div>
 
             <button id="startBtn" class="primary-btn" type="button">Starta Spelet</button>
